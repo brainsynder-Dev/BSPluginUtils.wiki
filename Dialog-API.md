@@ -1,9 +1,7 @@
 ### Requirements
 
-The Dialog API requires Minecraft **1.21.4+** (the version that introduced the client-side dialog
-system). It also requires that **`PluginUtilities.initialize(plugin)`** has been called during
-your plugin's `onEnable` — this is what selects the correct backend (Paper or Spigot) via
-`ServerInformation#isPaper()`.
+- Minecraft 1.21.6+
+- BSPluginUtils shaded into your project
 
 No additional dependencies are needed in your own plugin; everything is shaded into the jar.
 
