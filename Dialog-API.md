@@ -1,3 +1,12 @@
+
+
+# Dialog System
+
+A platform-transparent dialog API that works on both Spigot and Paper without any conditional imports.
+Delegates automatically to the correct backend when `PluginUtilities.initialize(plugin)` is called in `onEnable`.
+
+---
+
 ### Requirements
 
 - Minecraft 1.21.6+
@@ -5,145 +14,203 @@
 
 No additional dependencies are needed in your own plugin; everything is shaded into the jar.
 
-### Initialization
+---
+
+## Setup
 
 ```java
-public final class MyPlugin extends JavaPlugin {
-    @Override
-    public void onEnable() {
-        PluginUtilities.initialize(this); // required before any UniDialog call
-    }
+@Override
+public void onEnable() {
+    PluginUtilities.initialize(this); // picks PaperDialogManager or SpigotDialogManager
 }
 ```
 
-### Basic Usage
+---
 
-#### Notice dialog (single button)
+## Dialog types
+
+| Factory method | Dialog |
+|---|---|
+| `UniDialog.notice()` | Single action button |
+| `UniDialog.confirm()` | Yes / No buttons |
+| `UniDialog.multiAction()` | Grid of action buttons |
+| `UniDialog.serverLinks()` | Server's configured links |
+| `UniDialog.dialogList()` | Grid of buttons, each opening a child dialog |
+
+---
+
+## Common builder methods (all dialog types)
+
 ```java
 UniDialog.notice()
-    .title("Server Notice")
-    .body(b -> b.text().text("The server will restart in 5 minutes."))
-    .action(a -> a.label("Got it").runCommand("/dismiss"))
+    .title("Window Title")
+    .canCloseWithEscape(false)           // prevent Escape dismiss (default: true)
+    .afterAction(Dialog.AfterAction.CLOSE) // what happens after a button click
+    .body(body -> body.text().text("Some info text."))
+    .input("key", input -> input.textInput().label("Enter value"))
     .open(player);
 ```
 
-#### Confirmation dialog (yes / no)
+### Body (`UniBodyBuilder`)
+
+```java
+.body(body -> body.text()                  // UniTextBody
+        .text("Hello, world!")
+        .width(200))
+
+.body(body -> body.item()                  // UniItemBody
+        .item(ItemBuilder.of(Material.DIAMOND).build())
+        .description(text -> text.text("Shiny!"))
+        .showTooltip(true))
+```
+
+### Inputs (`UniInputBuilder`)
+
+The key is used as the placeholder in `dynamicRunCommand` patterns: `%key%`.
+
+```java
+.input("name",   input -> input.textInput().label("Username").maxLength(16))
+.input("agree",  input -> input.booleanInput().label("Accept terms").initial(false))
+.input("amount", input -> input.numberRangeInput().label("Amount").min(1).max(64).start(1))
+.input("color",  input -> input.singleOptionInput().label("Color")
+                               .option("Red", "red")
+                               .option("Blue", "blue"))
+```
+
+---
+
+## Notice dialog
+
+```java
+UniDialog.notice()
+    .title("Welcome!")
+    .body(body -> body.text().text("Thanks for joining the server."))
+    .action(action -> action.label("Play!").runCommand("/spawn"))
+    .open(player);
+```
+
+---
+
+## Confirm dialog
+
 ```java
 UniDialog.confirm()
     .title("Delete Home")
-    .body(b -> b.text().text("Are you sure? This cannot be undone."))
-    .yes(a -> a.label("Delete").runCommand("/delhome confirm"))
-    .no(a -> a.label("Cancel"))
+    .body(body -> body.text().text("This cannot be undone."))
+    .yes(action -> action.label("Delete").runCommand("/delhome confirm"))
+    .no(action -> action.label("Cancel"))
     .open(player);
 ```
 
-#### Multi-action dialog (button grid)
+---
+
+## Multi-action dialog
+
 ```java
 UniDialog.multiAction()
-    .title("Choose Difficulty")
-    .body(b -> b.text().text("Select the game difficulty:"))
-    .columns(3)
-    .action(a -> a.label("Easy").runCommand("/difficulty easy"))
-    .action(a -> a.label("Normal").runCommand("/difficulty normal"))
-    .action(a -> a.label("Hard").runCommand("/difficulty hard"))
-    .exitAction(a -> a.label("Cancel"))
+    .title("Settings")
+    .columns(2)
+    .action(action -> action.label("Fly").runCommand("/fly"))
+    .action(action -> action.label("Speed").suggestCommand("/speed "))
+    .exitAction(action -> action.label("Close"))
     .open(player);
 ```
 
-#### Dialog list (grid of child dialogs)
+---
 
-Use `.opener()` to build a dialog without opening it, then pass it to a dialog list.
+## Dialog list
+
+`dialogList` shows a grid of buttons, each opening a child dialog. Build child dialogs with `.opener()` instead of `.open()`.
 
 ```java
 DialogOpener helpPage = UniDialog.notice()
-    .title("Help")
-    .body(b -> b.text().text("Use /help to list all commands."))
-    .opener(); // builds but does NOT open
+        .title("Help")
+        .body(body -> body.text().text("Use /help to see commands."))
+        .action(action -> action.label("OK"))
+        .opener();
 
-DialogOpener rulesPage = UniDialog.notice()
-    .title("Rules")
-    .body(b -> b.text().text("Be respectful to other players."))
-    .opener();
+DialogOpener settingsPage = UniDialog.multiAction()
+        .title("Settings")
+        .action(action -> action.label("Fly").runCommand("/fly"))
+        .opener();
 
 UniDialog.dialogList()
-    .title("Main Menu")
-    .dialog(helpPage)
-    .dialog(rulesPage)
-    .columns(2)
-    .exitAction(a -> a.label("Close"))
-    .open(player);
+        .title("Main Menu")
+        .columns(2)
+        .dialog(helpPage)
+        .dialog(settingsPage)
+        .exitAction(action -> action.label("Close"))
+        .open(player);
 ```
 
-#### Server links dialog
+---
+
+## Action button options (`UniActionBuilder`)
+
+| Method | Effect |
+|---|---|
+| `.label(text)` | Button label |
+| `.tooltip(text)` | Hover tooltip |
+| `.width(px)` | Pixel width |
+| `.runCommand(cmd)` | Runs command as player |
+| `.suggestCommand(cmd)` | Puts command in chat bar without sending |
+| `.openUrl(url)` | Opens URL in player's browser |
+| `.copyToClipboard(text)` | Copies text to clipboard |
+| `.showDialog(opener)` | Opens another dialog |
+| `.dynamicRunCommand(template)` | Runs command with `%key%` placeholders filled from inputs |
+| `.dynamicCustom(id)` | Triggers a server-side custom action handler |
+
+---
+
+## Custom action handlers
+
+Register before opening any dialog that uses `dynamicCustom`.
+
 ```java
-UniDialog.serverLinks()
-    .title("Our Links")
-    .columns(2)
-    .exitAction(a -> a.label("Close"))
-    .open(player);
-```
-
-### Inputs & Custom Actions
-
-Inputs let players submit data. Register a server-side handler once (e.g. in `onEnable`), then
-wire it to a button with `dynamicCustom`.
-
-```java
-// Register once:
-UniDialog.registerAction("register_player", (uuid, inputs) -> {
+// Simple handler — receives player UUID + flat key→value map
+UniDialog.registerAction("register", (uuid, values) -> {
     Player player = Bukkit.getPlayer(uuid);
-    String name = inputs.get("playerName");
-    boolean agreed = Boolean.parseBoolean(inputs.get("agreedToRules"));
-    // ... handle submission
+    String name = values.get("name");
+    boolean agreed = Boolean.parseBoolean(values.get("agree"));
+    // ... process registration
 });
 
-// Show the dialog:
-UniDialog.notice()
-    .title("Register")
-    .body(b -> b.text().text("Fill in the form below:"))
-    .input("playerName", i -> i.textInput()
-        .label("Display name")
-        .initial(player.getName())
-        .maxLength(16))
-    .input("agreedToRules", i -> i.booleanInput()
-        .label("I agree to the rules")
-        .initial(false))
-    .action(a -> a.label("Submit").dynamicCustom("register_player"))
-    .open(player);
+// Full payload handler
+UniDialog.registerAction("purchase", payload -> {
+    Player player = Bukkit.getPlayer(payload.owner());
+    String item = payload.textValue("item");
+    // ... process purchase
+});
+
+// Namespaced
+UniDialog.registerAction("myplugin", "warp", (uuid, values) -> {
+    // ...
+});
 ```
 
-#### Available input types
-
-| Method | Description |
-|---|---|
-| `textInput()` | Single- or multi-line text field |
-| `booleanInput()` | Toggle / checkbox |
-| `numberRangeInput()` | Numeric slider with min/max/step |
-| `singleOptionInput()` | Dropdown (one selection) |
-
-#### Available action types
-
-| Method | Description |
-|---|---|
-| `runCommand(cmd)` | Runs a command as the player |
-| `suggestCommand(cmd)` | Fills the chat bar without running |
-| `openUrl(url)` | Opens a URL in the browser |
-| `copyToClipboard(text)` | Copies text to clipboard |
-| `showDialog(opener)` | Opens another dialog |
-| `dynamicRunCommand(template)` | Runs a command with `%inputKey%` substitution |
-| `dynamicCustom(id)` | Fires a registered server-side handler |
-
-### Body sections
-
-Each call to `.body(...)` appends one section. You can mix text and item sections.
+Use in a dialog:
 
 ```java
 UniDialog.notice()
-    .title("Sword Info")
-    .body(b -> b.item()
-        .item(new ItemStack(Material.DIAMOND_SWORD))
-        .description(d -> d.text("A very sharp sword."))
-        .showTooltip(true))
-    .body(b -> b.text().text("Deals 7 damage per hit."))
+    .title("Register")
+    .input("name",  input -> input.textInput().label("Username"))
+    .input("agree", input -> input.booleanInput().label("Accept terms"))
+    .action(action -> action.label("Submit").dynamicCustom("register"))
     .open(player);
+```
+
+### Unregistering
+
+```java
+UniDialog.unregisterAction("register");
+UniDialog.unregisterAction("myplugin", "warp");
+UniDialog.unregisterAllActions();
+```
+
+---
+
+## Clearing a player's open dialog
+
+```java
+UniDialog.clearDialog(player.getUniqueId());
 ```
